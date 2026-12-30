@@ -1,0 +1,49 @@
+name: DAB macOS Test Build 7a4980dc
+on:
+  push:
+    branches: [build/dab-test-7a4980dc]
+permissions:
+  contents: read
+jobs:
+  macos-test:
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_RELEASE_LTO: 'off'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 7a4980dcc376d43ca7f0e84a6e93afa24a453662
+          persist-credentials: false
+      - name: Verify the exact source commit
+        run: |
+          test "$(git rev-parse HEAD)" = "7a4980dcc376d43ca7f0e84a6e93afa24a453662"
+          test "$(uname -m)" = arm64
+          xcodebuild -version
+          rustup toolchain install
+      - name: Build native macOS app
+        run: cargo build --locked -p girocrab
+      - name: Package a separate test application
+        run: |
+          set -euo pipefail
+          mkdir -p test-output
+          APP="GiroCrab DAB Test.app"
+          ditto target/debug/GiroCrab.app "$APP"
+          PLIST="$APP/Contents/Info.plist"
+          plutil -replace CFBundleIdentifier -string de.girocrab.app.dab-review-7a4980dc.test "$PLIST"
+          plutil -replace CFBundleName -string "GiroCrab DAB Test" "$PLIST"
+          plutil -replace CFBundleDisplayName -string "GiroCrab DAB Test" "$PLIST"
+          codesign --force --sign - "$APP"
+          codesign --verify --deep --strict "$APP"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" test-output/GiroCrab-DAB-Test-7a4980dc.zip
+          cd test-output
+          shasum -a 256 GiroCrab-DAB-Test-7a4980dc.zip > SHA256SUMS.txt
+          printf '%s\n' "7a4980dcc376d43ca7f0e84a6e93afa24a453662" > SOURCE-COMMIT.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: GiroCrab-DAB-Test-7a4980dc
+          path: test-output/
+          if-no-files-found: error
+          retention-days: 7
