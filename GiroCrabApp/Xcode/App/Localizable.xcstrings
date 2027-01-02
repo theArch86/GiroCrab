@@ -14992,6 +14992,17 @@
         }
       }
     },
+    "Der vorherige Bankdialog wird noch geschlossen. Bitte gleich erneut abrufen." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The previous bank dialog is still closing. Please try fetching again in a moment."
+          }
+        }
+      }
+    },
     "Derivat / strukturiertes Produkt" : {
       "extractionState" : "manual",
       "localizations" : {

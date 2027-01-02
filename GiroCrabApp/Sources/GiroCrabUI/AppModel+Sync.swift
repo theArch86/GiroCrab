@@ -571,12 +571,20 @@ extension AppModel {
         }
     }
 
+    /// The old bank dialog must finish before a new batch can begin.
+    private func refusesBatchWhileRetiringFetch() -> Bool {
+        guard retiredVaultFetchBarrier else { return false }
+        showToast(String(localized: "Der vorherige Bankdialog wird noch geschlossen. Bitte gleich erneut abrufen."), notice: true)
+        return true
+    }
+
     /// Runs `logins` one after another; read once the banking policy is fresh.
     private func requestSyncBatch(_ logins: @escaping @MainActor () -> [BankConnection]) {
+        guard !refusesBatchWhileRetiringFetch() else { return }
         // a batch waiting for its browser login keeps its queue: no second batch over it, and none over the prompt
         // of a single fetch (⌘R works over a sheet) or the requests that wait: they would be lost
         guard syncingConnectionID == nil, syncRun == nil, portalBatchConnectionID == nil,
-              !retiredVaultFetchBarrier, promptedLogin == nil, syncQueue.isEmpty else { return }
+              promptedLogin == nil, syncQueue.isEmpty else { return }
         // iOS: the sync window cannot appear over the Einstellungen sheet (#1831)
         if showSettings {
             let current = vault
@@ -590,8 +598,9 @@ extension AppModel {
         refreshAssetPrices()
         let revision = vaultRevision  // not the logins of another vault opened meanwhile
         startFetch(nil, by: .user, if: { [self] in vaultRevision == revision }) { [self] in
+            guard !refusesBatchWhileRetiringFetch() else { return }
             guard syncingConnectionID == nil, syncRun == nil, portalBatchConnectionID == nil,
-                  !retiredVaultFetchBarrier, promptedLogin == nil, syncQueue.isEmpty else { return }
+                  promptedLogin == nil, syncQueue.isEmpty else { return }
             let batch = logins()
             // Logins the banking policy blocks are skipped; the window names them.
             let blocked = batch.filter { bankingGate(for: $0) != nil }

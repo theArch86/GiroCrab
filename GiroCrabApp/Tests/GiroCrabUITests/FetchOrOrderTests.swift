@@ -275,6 +275,30 @@ final class FetchOrOrderTests: XCTestCase {
         try await end(fetches[2], .finished)
     }
 
+    func testFetchAllDuringRetiredBankDialogShowsNoticeAndCanRetry() async throws {
+        let session = try await runFetch()
+        try await waitUntil("the session") { model.activeSession === session }
+        let closing = Gate<Void>()
+        session.closing = closing
+        defer { closing.open(()) }
+        try swapVault()
+        try await waitUntil("old cancellation") { session.cancels == 1 }
+        try await waitUntil("the accounts") { model.accountsLoaded && !model.transferAccounts.isEmpty }
+        model.toast = nil
+        model.requestSyncAll()
+        XCTAssertEqual(model.toast, String(localized: "Der vorherige Bankdialog wird noch geschlossen. Bitte gleich erneut abrufen."))
+        XCTAssertTrue(model.toastIsNotice)
+        XCTAssertNil(model.syncRun)
+        XCTAssertTrue(model.syncQueue.isEmpty)
+        XCTAssertEqual(fetches.count, 1)
+        closing.open(())
+        try await waitUntil("the old bank dialog closed") { !model.fetchUsesBankDialog }
+        model.requestSyncAll()
+        try await waitUntil("the new run") { fetches.count == 2 && model.activeSession === fetches[1] }
+        XCTAssertTrue(model.syncRunActive)
+        model.cancelAllSync()
+    }
+
     // MARK: an order during a fetch
 
     func testAnOrderDuringAFetchStaysInItsFormAndWorksAfterEveryEnd() async throws {
